@@ -4,7 +4,8 @@
 //                    TRID (0 = plain noc_async_read/write + barrier per DEPTH batch, 1 = rolling window of
 //                    DEPTH transaction ids, each slot waited with *_barrier_with_trid).
 // Runtime args: buffer address, DRAM bank id, first page, page count (this core's disjoint slice of the bank),
-//               duration in timestamp cycles, VC for reads, stats address in L1 (3 words written there),
+//               duration in timestamp cycles (low word; arg 9 = high word), VC for reads, stats address in L1
+//               (3 words written there),
 //               interleave (0 = every transfer goes to `bank`; 1 = transfer k goes to bank (bank + k) % 8).
 // The core loops over its slice until `duration` cycles have elapsed, then records cycles and pages moved.
 #include <cstdint>
@@ -21,7 +22,7 @@ void kernel_main() {
     const uint32_t bank = get_arg_val<uint32_t>(1);
     const uint32_t first = get_arg_val<uint32_t>(2);
     const uint32_t count = get_arg_val<uint32_t>(3);
-    const uint32_t duration = get_arg_val<uint32_t>(4);
+    const uint64_t duration = get_arg_val<uint32_t>(4) | (uint64_t)get_arg_val<uint32_t>(9) << 32;
     const uint32_t vc = get_arg_val<uint32_t>(5);
     const uint32_t stats = get_arg_val<uint32_t>(6);
     const uint32_t interleave = get_arg_val<uint32_t>(7);

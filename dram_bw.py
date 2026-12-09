@@ -80,8 +80,8 @@ def run(jobs, depth, trid, cycles):
         for b, grp in enumerate(groups):
             n = PAGES_PER_BANK // len(grp)
             for i, (x, y) in enumerate(grp):
-                args[x][y] = [buf.buffer_address(), b, i * n, n, cycles, vc[b], stats.buffer_address() + 32 * risc,
-                              inter, op(len(flat))]
+                args[x][y] = [buf.buffer_address(), b, i * n, n, cycles & 0xFFFFFFFF, vc[b], stats.buffer_address() + 32 * risc,
+                              inter, op(len(flat)), cycles >> 32]
                 flat.append((x, y))
                 rows.append((y * grid.x + x, 8 * risc))
         union |= set(flat)

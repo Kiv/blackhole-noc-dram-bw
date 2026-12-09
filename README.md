@@ -6,7 +6,7 @@ using only the public tt-metal / ttnn API (`ttnn.generic_op`, `noc_async_read/wr
 ## Run
 
     python3 dram_bw.py            # the bandwidth matrix, 1 s per cell (~3 min, 160 cells)
-    python3 dram_bw.py stress     # concurrent bulk DRAM reads + writes, 10 s per case
+    python3 dram_bw.py stress     # concurrent bulk DRAM reads + writes, 10 s per case (~1 min)
 
 Needs `tt-smi` on PATH (AICLK and version capture). Results also go to `dram_bw_results.json`.
 
@@ -76,6 +76,26 @@ Writes, L1 → DRAM:
 Device-side GB/s match the host numbers to within 0.1 %, except in 3 of 160 cells, where one core's 64-bit cycle
 count was off by ~2.8 × 10⁹ (host GB/s in those cells match their neighbours). The script now uses the median
 core and prints any core more than 5 % off.
+
+A second p150b (same firmware and software) reproduces every depth-3 trid cell to within 0.5 % (0.05 s per cell).
+
+## Stress: concurrent bulk DRAM reads and writes
+
+`python3 dram_bw.py stress` keeps all 104 workers busy for 10 s per case. Every core rotates through all 8 banks
+(the `104 intlv` placement). Transfers are 16 KB, plain API, and each batch is 4 transfers (2 reads + 2 writes, or 4
+of one kind) followed by the read and/or write barrier. The cases run in this order, in one process:
+
+| case | GB/s (reads + writes) | result |
+|---|---|---|
+| NOC0 only: even cores read, odd cores write (BRISC) | 385.3 | completed |
+| NOC1 reads + NOC0 writes on every core (BRISC reads on NOC1, NCRISC writes on NOC0) | 366.5 | completed |
+| NOC1 only: even cores read, odd cores write (BRISC) | 329.8 | completed |
+| NOC1 only: every core alternates read / write (BRISC) | 355.5 | completed |
+
+All four completed at the full 10.00 s on the device timer, with no hang, timeout or reset. Host and device GB/s
+agree to the 0.1 GB/s. Afterwards the chip passed the health check that follows each run (PCIe and NOC0 not hung,
+all GDDR channels trained). Sustained mixed read + write traffic on NOC1, on separate cores and on the same core,
+did not wedge the NoC in this test (one 10 s run per case, one board).
 
 ## Observations
 
