@@ -112,3 +112,81 @@ did not wedge the NoC in this test (one 10 s run per case, one board).
 4. In short: bulk reads are fast only on NOC0, bulk writes are fastest on NOC1 (NOC0 writes reach 450 only from a
    NOC_0-adjacent core sending to its own bank). We'd like to understand where the NOC1 read ceiling of ~343 GB/s
    comes from, and whether it is expected.
+
+---
+
+## The NOC1 read cap: port, NoC, or path? (dram_port.py)
+
+`dram_port.py` / `dram_port.cpp` read DRAM through an explicit GDDR endpoint (raw NoC address, the bank-local offset of
+`get_noc_addr_from_bank_id` with x / y replaced) on either NoC. They print the soc-descriptor assignment the device
+loaded and probe every (NoC, endpoint) pair for the right bank's data. Then they time trid reads, 3 x 16 KB in flight,
+for 0.25 s per cell. Device GB/s use the median core's cycles at 1350 MHz; cycles / host wall = 1348-1349 MHz in every
+cell, and host GB/s agree within 0.1 %. tt-smi telemetry was read before and after every run: normal, heartbeat
+advancing. No hang, no reset. Board time 32 s in 4 jobs (`safe`, `mrisc`, `subsets`, `rows`).
+
+### Loaded assignment and which endpoint answers
+
+CMFW reports the **legacy (pre-relocation)** assignment. Per channel, [NOC0 sub, NOC1 sub] = [2,1], [0,1], [0,1],
+[0,1], [2,1] x 4. Translated endpoint (17 | 18, 12 + 3 (ch % 4) + sub). The NOC0 endpoint is MRISC's port (CMFW
+telemetry).
+
+| reading NoC \ endpoint | NOC0 endpoint (MRISC port) | NOC1 endpoint | third (free) subchannel |
+|---|---|---|---|
+| NOC0 | the bank's data | no data | no data |
+| NOC1 | the bank's data | the bank's data | no data |
+
+v0.83's DRISC firmware puts every NIU of a DRAM tile that is not that NoC's view endpoint into stream mode
+(`tt_metal/hw/inc/experimental/drisc_mode.h`). So the free subchannel can't carry DRAM traffic on either NoC without an
+NIU mode flip, which was not done. NOC1 through the MRISC port was run last and on its own.
+
+### Bandwidth (GB/s; per channel in brackets)
+
+| case | NOC0 via NOC0 ep | NOC1 via NOC1 ep | NOC1 via MRISC port |
+|---|---|---|---|
+| 1 channel, 1 core | 64.0 | 64.0 | 64.0 |
+| 1 channel, 13 cores | 63.8 | 63.6 | 63.9 |
+| 8 channels, 1 core each (NoC's map) | **511.7** | **342.6** (42.8) | 203.6 (25.5) |
+| 8 channels, 13 cores each (104) | 496.5 | 259.3 (32.4) | 235.2 (29.4) |
+
+So no port has a per-channel cap: every port streams a lone channel at the GDDR rate (64 GB/s = 47.4 B/cycle). The cap
+appears only when channels run together.
+
+Channel subsets, 1 reader per channel on the reading NoC's map core (`subsets`):
+
+| channels | NOC0 | NOC1 |
+|---|---|---|
+| 0 / 01 / 02 / 012 / 0123 | 64 / 128 / 128 / 192 / 256 | 64 / 128 / 128 / 192 / 256 |
+| 4567 | 256 | 256 |
+| **04** | 128 | **85.3** (= one 64 B/cycle link at 1350 MHz) |
+| 0145 | 256 | 170.9 (2 links) |
+| 012456 | 384 | 252.8 |
+| all 8 | 511.8 | 342.5 (4 links) |
+
+The four channels of one DRAM column never limit each other. Channels k and k + 4 (same endpoint row, DRAM columns
+physical x 0 and x 9) share exactly one link. NOC1 traffic runs up (-y) and then left (-x, wrapping). tt-metal's NOC_1
+map puts channel 0-3's reader at physical x 1 (in the endpoint's row) and channel 4-7's at physical x 6.
+
+- A response from x 0 to x 1 goes left: 0 -> 16 -> ... -> 10 -> 9 -> 8 -> ... -> 1, round the whole torus.
+- From x 9 to x 6 it goes 9 -> 8 -> 7 -> 6.
+- Both use the same row links 9 -> 6, so two channels share 64 B/cycle.
+
+Readers in the endpoint's row, on the side the response reaches first (`rows`): channels 0-3 at physical x 15, 14, ...
+(one wrap hop left of x 0), channels 4-7 at physical x 6, 5, ... (just left of x 9). Channel 0 / 4's endpoints are on
+row 1, so their readers sit on row 11 (1 -> 0 -> 11 going up).
+
+| NOC1 placement | GB/s |
+|---|---|
+| tt-metal NOC_1 map, 1 / bank | 342.2 |
+| endpoint row, 1 / bank, ch 4-7 at physical x 11 (wraps past x 0: overlaps) | 344.2 |
+| **endpoint row, ch 0-3 at x 15.., ch 4-7 at x 6.., 1 / 2 / 3 / 5 per bank** | **511.9 / 510.0 / 511.8 / 511.5** |
+
+### Verdict
+
+The NOC1 read cap is neither the port nor the NoC. It is **path sharing**. With every placement tried before, channel k's
+and k + 4's read responses crossed the same row links, one 64 B/cycle link per pair: 4 x 85 = 342 GB/s. Place each
+reader so that no NoC link carries more than one channel's responses, and **NOC1 reads reach 511.9 GB/s**, the same
+as NOC0. The NOC0 map does this for NOC0 by construction: readers at x 1 / x 11, one or two hops right of x 0 / x 9.
+The write mirror (NOC1 writes fast from the NOC_1 map, NOC0 writes slow) is the same geometry with the direction
+reversed. Through the MRISC port, NOC1 is worse (204 / 235), so tt-metal's NOC1 endpoint is already the better port.
+
+Logs: `logs/{safe,mrisc,subsets,rows2}.log` (the filtered result lines).

@@ -1,0 +1,22 @@
+TELEMETRY before {"voltage": "0.71", "current": " 50.0", "power": " 35.0", "board_power": "154.0", "aiclk": " 800", "asic_temperature": "52.0", "fan_speed": "65535", "heartbeat": "1271"}
+ASSIGN legacy (pre-relocation): per channel [noc0 sub, noc1 sub] = [[2, 1], [0, 1], [0, 1], [0, 1], [2, 1], [2, 1], [2, 1], [2, 1]]; NOC0 table [(17, 14), (17, 15), (17, 18), (17, 21), (18, 14), (18, 17), (18, 20), (18, 23)]; NOC1 table [(17, 13), (17, 16), (17, 19), (17, 22), (18, 13), (18, 16), (18, 19), (18, 22)]
+PROBE NOC1 n1   endpoints [(17, 13), (17, 16), (17, 19), (17, 22), (18, 13), (18, 16), (18, 19), (18, 22)]: data of banks [[0], [1], [2], [3], [4], [5], [6], [7]] -> OK
+MAP0 translated [(1, 11), (1, 2), (1, 9), (1, 5), (7, 11), (7, 3), (7, 8), (7, 6)]; MAP1 translated [(1, 2), (1, 10), (1, 4), (1, 7), (7, 2), (7, 10), (7, 4), (7, 7)]
+ROWS bank 0 noc1 sub 1 row 1: readers (logical) [(10, 9), (9, 9), (8, 9), (7, 9)]
+ROWS bank 1 noc1 sub 1 row 10: readers (logical) [(10, 8), (9, 8), (8, 8), (7, 8)]
+ROWS bank 2 noc1 sub 1 row 4: readers (logical) [(10, 2), (9, 2), (8, 2), (7, 2)]
+ROWS bank 3 noc1 sub 1 row 7: readers (logical) [(10, 5), (9, 5), (8, 5), (7, 5)]
+ROWS bank 4 noc1 sub 1 row 1: readers (logical) [(5, 9), (4, 9), (3, 9), (2, 9)]
+ROWS bank 5 noc1 sub 1 row 10: readers (logical) [(5, 8), (4, 8), (3, 8), (2, 8)]
+ROWS bank 6 noc1 sub 1 row 4: readers (logical) [(5, 2), (4, 2), (3, 2), (2, 2)]
+ROWS bank 7 noc1 sub 1 row 7: readers (logical) [(5, 5), (4, 5), (3, 5), (2, 5)]
+NoC  port  cores           GB/s  GB/s/ch B/cyc/ch host GB/s cyc/wall
+BW NOC1 n1    map 1/bank     342.2     42.8    31.68     341.9     1349
+BW NOC1 n1    row 1/bank     511.9     64.0    47.40     511.5     1349
+BW NOC1 n1    row 2/bank     510.0     63.8    47.22     509.5     1349
+BW NOC1 n1    row 3/bank     511.8     64.0    47.39     511.2     1348
+BW NOC1 n1    row 5/bank     511.5     63.9    47.37     511.1     1349
+BW NOC1 n1    row 1 ch0       64.0     64.0    47.39      63.9     1349
+TELEMETRY after {"voltage": "0.82", "current": " 58.0", "power": " 47.0", "board_power": "166.0", "aiclk": "1350", "asic_temperature": "54.8", "fan_speed": "65535", "heartbeat": "1276"}
+rc=0
+
